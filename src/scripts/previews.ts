@@ -55,10 +55,7 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
 
   function stop(card: HTMLElement) {
     delete card.dataset.playing;
-    const video = videoOf(card);
-    if (!video) return;
-    video.pause();
-    video.currentTime = 0;
+    videoOf(card)?.pause();
   }
 
   function apply() {
@@ -70,6 +67,9 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
     const video = next && videoOf(next);
     if (!video) return;
     video.muted = true;
+    // Rewind here, not when stopping: WebKit can stall on the next play() if a
+    // paused video was rewound.
+    if (video.currentTime > 0) video.currentTime = 0;
     // If the browser refuses to play, the key frame simply stays visible.
     video.play().catch(() => {});
   }
@@ -80,6 +80,7 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
   }
 
   function renderToggle() {
+    toggle.dataset.ready = '';
     toggle.hidden = !hasToggle();
     toggle.textContent = enabled() ? 'Pause previews' : 'Play previews';
   }

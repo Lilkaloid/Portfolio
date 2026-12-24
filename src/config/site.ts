@@ -1,4 +1,5 @@
 // Site-wide placeholder content. Replace the values; the structure can stay.
+import type { ProjectOrder } from '../lib/order';
 
 export const site = {
   name: 'Your Name',
@@ -6,6 +7,8 @@ export const site = {
   summary: 'One-sentence summary: what you do, what you are looking for, and when you are available.',
   /** Keep search engines out until the real content is in. */
   noindex: true,
+  /** Default project order: 'newest-first' or 'oldest-first'. Single projects can override it with `order`. */
+  projectOrder: 'newest-first' as ProjectOrder,
   /** Path under public/ (e.g. "/cv.pdf"). While null, the CV page says the PDF is coming. */
   cvPdf: null as string | null,
   contact: [

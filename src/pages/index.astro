@@ -1,10 +1,10 @@
 ---
-import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import ProjectCard from '../components/ProjectCard.astro';
 import { categories, site } from '../config/site';
+import { getProjects } from '../lib/projects';
 
-const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const projects = await getProjects();
 ---
 
 <Base page="home">
@@ -15,7 +15,7 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
 
   <section id="works" class="section" aria-labelledby="works-heading">
     <h2 id="works-heading">Works</h2>
-    <div class="toolbar" data-toolbar hidden>
+    <div class="toolbar" data-toolbar>
       <div class="filters" role="group" aria-label="Filter projects by category">
         <button type="button" data-filter="all" aria-pressed="true">All</button>
         {
@@ -29,9 +29,20 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
       <button type="button" data-preview-toggle>Pause previews</button>
     </div>
     <p class="meta" role="status" data-filter-status>{projects.length} projects</p>
-    <ul class="grid" data-grid>
+    <ul class="grid" role="list" data-grid>
       {projects.map((project, i) => <ProjectCard project={project} eager={i < 2} />)}
     </ul>
+    <script is:inline>
+      // Hides filtered-out cards before the first paint, so arriving with ?category= does
+      // not flash every project. scripts/overview.ts handles everything after that.
+      {
+        const cards = [...document.querySelectorAll('[data-card]')];
+        const category = new URLSearchParams(location.search).get('category');
+        if (cards.some((card) => card.dataset.category === category)) {
+          for (const card of cards) card.hidden = card.dataset.category !== category;
+        }
+      }
+    </script>
   </section>
 
   <section id="bio" class="section" aria-labelledby="bio-heading">

@@ -2,6 +2,8 @@
 import { Image } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
 import { categoryLabel, url } from '../config/site';
+import { columnImage } from '../lib/images';
+import VideoSources from './VideoSources.astro';
 
 interface Props {
   project: CollectionEntry<'projects'>;
@@ -17,15 +19,13 @@ const { title, category, year, contribution, keyFrame, keyFrameAlt, video } = pr
       <Image
         src={keyFrame}
         alt={keyFrameAlt}
-        widths={[400, 640, 960, 1280]}
-        sizes="(min-width: 44rem) min(50vw, 35rem), 100vw"
+        {...columnImage}
         loading={eager ? 'eager' : 'lazy'}
       />
       {
         video && (
           <video muted loop playsinline preload="none" tabindex="-1" aria-hidden="true" data-preview>
-            <source src={url(video.webm)} type="video/webm" />
-            <source src={url(video.mp4)} type="video/mp4" />
+            <VideoSources video={video} />
           </video>
         )
       }

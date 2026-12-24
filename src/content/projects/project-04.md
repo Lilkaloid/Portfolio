@@ -2,7 +2,6 @@
 title: Project Title 04
 category: category-a
 year: 2025
-order: 4
 contribution: Placeholder contribution summary. State your role and the one result that matters most.
 role: Your role
 team: Team size / solo

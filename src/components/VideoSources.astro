@@ -1,0 +1,11 @@
+---
+import { url } from '../config/site';
+
+interface Props {
+  video: { webm?: string; mp4?: string };
+}
+const { webm, mp4 } = Astro.props.video;
+---
+
+{webm && <source src={url(webm)} type="video/webm" />}
+{mp4 && <source src={url(mp4)} type="video/mp4" />}

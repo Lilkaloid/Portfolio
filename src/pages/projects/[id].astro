@@ -1,11 +1,15 @@
 ---
-import { Image } from 'astro:assets';
-import { getCollection, render } from 'astro:content';
-import Base from '../../layouts/Base.astro';
+import { getImage, Image } from 'astro:assets';
+import { render } from 'astro:content';
+import Prose from '../../components/Prose.astro';
+import VideoSources from '../../components/VideoSources.astro';
 import { categoryLabel, url } from '../../config/site';
+import Base from '../../layouts/Base.astro';
+import { columnImage, fullImage } from '../../lib/images';
+import { getProjects } from '../../lib/projects';
 
 export async function getStaticPaths() {
-  const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+  const projects = await getProjects();
   return projects.map((project, i) => ({
     params: { id: project.id },
     props: { project, previous: projects[i - 1], next: projects[i + 1] },
@@ -14,6 +18,14 @@ export async function getStaticPaths() {
 const { project, previous, next } = Astro.props;
 const p = project.data;
 const { Content } = await render(project);
+const facts = [
+  ['Category', categoryLabel(p.category)],
+  ['Year', p.year],
+  ['Role', p.role],
+  ['Team', p.team],
+  ['Tools', p.tools],
+].filter(([, value]) => value);
+const poster = p.video && (await getImage({ src: p.keyFrame, width: Math.min(1280, p.keyFrame.width) })).src;
 ---
 
 <Base title={p.title} description={p.contribution} page="project">
@@ -22,11 +34,7 @@ const { Content } = await render(project);
     <h1>{p.title}</h1>
     <p>{p.contribution}</p>
     <dl class="facts">
-      <div><dt>Category</dt><dd>{categoryLabel(p.category)}</dd></div>
-      <div><dt>Year</dt><dd>{p.year}</dd></div>
-      <div><dt>Role</dt><dd>{p.role}</dd></div>
-      <div><dt>Team</dt><dd>{p.team}</dd></div>
-      <div><dt>Tools</dt><dd>{p.tools}</dd></div>
+      {facts.map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
       {
         p.links.length > 0 && (
           <div>
@@ -38,18 +46,17 @@ const { Content } = await render(project);
     </dl>
 
     <div class="media">
-      <Image src={p.keyFrame} alt={p.keyFrameAlt} widths={[640, 960, 1280]} sizes="(min-width: 72rem) 70rem, 100vw" loading="eager" />
+      <Image src={p.keyFrame} alt={p.keyFrameAlt} {...fullImage} loading="eager" fetchpriority="high" />
     </div>
 
-    <div class="prose"><Content /></div>
+    <Prose><Content /></Prose>
 
     {
       p.video && (
         <section aria-labelledby="video-heading">
           <h2 id="video-heading">Video</h2>
-          <video class="player" controls muted playsinline preload="none" poster={p.keyFrame.src} width="1280" height="720" aria-label={`${p.title} video (no audio)`}>
-            <source src={url(p.video.webm)} type="video/webm" />
-            <source src={url(p.video.mp4)} type="video/mp4" />
+          <video class="player" controls muted playsinline preload="none" data-poster={poster} width="1280" height="720" aria-label={`${p.title} video (no audio)`}>
+            <VideoSources video={p.video} />
           </video>
         </section>
       )
@@ -59,12 +66,12 @@ const { Content } = await render(project);
       p.gallery.length > 0 && (
         <section aria-labelledby="gallery-heading">
           <h2 id="gallery-heading">Gallery</h2>
-          <ul class="grid">
+          <ul class="grid" role="list">
             {p.gallery.map((g) => (
               <li>
                 <figure>
-                  <Image src={g.src} alt={g.alt} widths={[400, 640, 960]} sizes="(min-width: 44rem) 50vw, 100vw" />
-                  <figcaption>{g.caption}</figcaption>
+                  <Image src={g.src} alt={g.alt} {...columnImage} />
+                  {g.caption && <figcaption>{g.caption}</figcaption>}
                 </figure>
               </li>
             ))}
@@ -74,8 +81,16 @@ const { Content } = await render(project);
     }
   </article>
 
-  <nav class="pager" aria-label="More projects">
-    {previous && <a href={url(`/projects/${previous.id}/`)}>Previous: {previous.data.title}</a>}
-    {next && <a class="pager__next" href={url(`/projects/${next.id}/`)}>Next: {next.data.title}</a>}
-  </nav>
+  {
+    (previous || next) && (
+      <nav class="pager" aria-label="More projects">
+        {previous && <a href={url(`/projects/${previous.id}/`)}>Previous: {previous.data.title}</a>}
+        {next && <a class="pager__next" href={url(`/projects/${next.id}/`)}>Next: {next.data.title}</a>}
+      </nav>
+    )
+  }
 </Base>
+
+<script>
+  import '../../scripts/lazy-poster';
+</script>

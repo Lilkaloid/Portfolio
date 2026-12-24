@@ -16,6 +16,25 @@ const playing = (page: Page) =>
       .map((v) => v.closest<HTMLElement>('[data-card]')!.dataset.id),
   );
 
+/** Ids of cards showing their video instead of the key frame. */
+const revealed = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLVideoElement>('[data-card] video')]
+      .filter((v) => getComputedStyle(v).visibility === 'visible')
+      .map((v) => v.closest<HTMLElement>('[data-card]')!.dataset.id),
+  );
+
+/** Names of video files requested so far. */
+const requestedVideos = (page: Page) =>
+  page.evaluate(() => [
+    ...new Set(
+      performance
+        .getEntriesByType('resource')
+        .map((r) => r.name.match(/project-\d+\.(webm|mp4)/)?.[0])
+        .filter(Boolean),
+    ),
+  ]);
+
 /** Puts a card's media centre `offset` px below the viewport centre. */
 const centre = (page: Page, n: number, offset = 0) =>
   card(page, n).locator('[data-media]').evaluate((el, offset) => {
@@ -185,14 +204,33 @@ test.describe('video previews with a mouse', () => {
       await card(page, n).hover();
       await expect.poll(() => playing(page)).toEqual([`project-0${n}`]);
       const video = card(page, n).locator('video');
-      await expect(video).toBeVisible();
+      await expect.poll(() => revealed(page)).toEqual([`project-0${n}`]);
       expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
-      await expect(page.locator('video:visible')).toHaveCount(1);
     }
     await page.mouse.move(2, 2);
     await expect.poll(() => playing(page)).toEqual([]);
-    await expect(page.locator('video:visible')).toHaveCount(0);
+    expect(await revealed(page)).toEqual([]);
     expect(await maxPlaying(page)).toBe(1);
+  });
+
+  test('a preview can be replayed', async ({ page }) => {
+    await page.goto('./');
+    for (const n of [1, 2, 1, 2]) {
+      await card(page, n).hover();
+      await expect.poll(() => revealed(page)).toEqual([`project-0${n}`]);
+      const time = () => card(page, n).locator('video').evaluate((v: HTMLVideoElement) => v.currentTime);
+      await expect.poll(time).toBeGreaterThan(0.1);
+    }
+  });
+
+  test('videos are requested only when hovered', async ({ page }) => {
+    await page.goto('./');
+    await centre(page, 7);
+    await settle(page);
+    expect(await requestedVideos(page)).toEqual([]);
+    await card(page, 5).hover();
+    await expect.poll(() => playing(page)).toEqual(['project-05']);
+    expect(await requestedVideos(page)).toEqual(['project-05.webm']);
   });
 
   test('hovering a project without a clip plays nothing', async ({ page }) => {
@@ -237,9 +275,8 @@ test.describe('video previews on touch screens', () => {
       await centre(page, n, 5);
       await expect.poll(() => playing(page)).toEqual([`project-0${n}`]);
       const video = card(page, n).locator('video');
-      await expect(video).toBeVisible();
+      await expect.poll(() => revealed(page)).toEqual([`project-0${n}`]);
       expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
-      await expect(page.locator('video:visible')).toHaveCount(1);
     }
   });
 
@@ -316,8 +353,115 @@ test.describe('video previews on touch screens', () => {
   });
 });
 
+test.describe('optional project content', () => {
+  const headings = (page: Page) => page.locator('main h2').allTextContents();
+
+  test('a full project shows every section', async ({ page }) => {
+    await page.goto('./projects/project-01/');
+    expect(await headings(page)).toEqual(['Overview', 'My contribution', 'Process', 'Outcome', 'Video', 'Gallery']);
+    await expect(page.locator('main dt')).toHaveText(['Category', 'Year', 'Role', 'Team', 'Tools', 'Links']);
+  });
+
+  test('blank fields and empty sections are hidden', async ({ page }) => {
+    await page.goto('./projects/project-07/');
+    expect(await headings(page)).toEqual(['Overview', 'Outcome', 'Video']);
+    await expect(page.locator('main dt')).toHaveText(['Category', 'Year', 'Role']);
+  });
+
+  test('a project with only required fields leaves no gaps', async ({ page }) => {
+    await page.goto('./projects/project-08/');
+    expect(await headings(page)).toEqual([]);
+    await expect(page.locator('main dt')).toHaveText(['Category', 'Year']);
+    // Nothing between the key frame and the previous/next links but the normal margin.
+    const media = (await page.locator('.media').boundingBox())!;
+    const pager = (await page.getByRole('navigation', { name: 'More projects' }).boundingBox())!;
+    expect(Math.round(pager.y - media.y - media.height)).toBe(32);
+  });
+
+  test('overview and previous/next links share one order', async ({ page }) => {
+    await page.goto('./');
+    const titles = await page.locator('[data-card] h3').allTextContents();
+    const years = (await page.locator('[data-card] .meta').allTextContents()).map((t) => Number(t.slice(-4)));
+    expect(years).toEqual([...years].sort((a, b) => b - a));
+    await page.goto('./projects/project-04/');
+    const pager = page.getByRole('navigation', { name: 'More projects' }).getByRole('link');
+    const i = titles.indexOf('Project Title 04');
+    await expect(pager).toHaveText([`Previous: ${titles[i - 1]}`, `Next: ${titles[i + 1]}`]);
+  });
+});
+
+test.describe('media loading', () => {
+  test('nothing shifts while pages load', async ({ page }) => {
+    for (const path of ['./', './?category=category-b', './projects/project-01/']) {
+      await page.goto(path);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await settle(page);
+      const shift = await page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            let total = 0;
+            new PerformanceObserver((list) => {
+              for (const e of list.getEntries()) total += (e as PerformanceEntry & { value: number }).value;
+            }).observe({ type: 'layout-shift', buffered: true });
+            setTimeout(() => resolve(total), 100);
+          }),
+      );
+      expect(shift, path).toBe(0);
+    }
+  });
+
+  test('offscreen images are lazy and every image reserves its size', async ({ page }) => {
+    for (const [path, eager] of [['./', 2], ['./projects/project-01/', 1]] as const) {
+      await page.goto(path);
+      const images = await page.locator('main img').evaluateAll((all) =>
+        (all as HTMLImageElement[]).map((i) => ({
+          lazy: i.loading === 'lazy',
+          sized: i.hasAttribute('width') && i.hasAttribute('height'),
+          responsive: i.srcset !== '' && i.sizes !== '',
+        })),
+      );
+      expect(images.filter((i) => !i.lazy)).toHaveLength(eager);
+      expect(images.every((i) => i.sized && i.responsive)).toBe(true);
+    }
+  });
+
+  test('the project page loads its video poster and file only when needed', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 }); // keeps the player well below the fold
+    await page.goto('./projects/project-01/');
+    const player = page.locator('video');
+    expect(await player.getAttribute('poster')).toBeNull();
+    await player.scrollIntoViewIfNeeded();
+    await expect(player).toHaveAttribute('poster', /\.webp$/);
+    expect(await requestedVideos(page)).toEqual([]);
+    await player.evaluate((v: HTMLVideoElement) => v.play());
+    expect(await requestedVideos(page)).toEqual(['project-01.webm']);
+  });
+});
+
+test.describe('screen sizes', () => {
+  const sizes = [
+    [320, 568], [360, 800], [390, 844], [430, 932], [844, 390], // phones
+    [768, 1024], [820, 1180], [1180, 820], // tablets
+    [1280, 720], [1440, 900], [1920, 1080], [2560, 1440], // desktops
+  ];
+  test('no sideways scrolling, and the right number of columns', async ({ page }) => {
+    for (const path of ['./', './projects/project-01/', './projects/project-08/', './cv/']) {
+      await page.goto(path);
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        const label = `${path} at ${width}x${height}`;
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBeLessThanOrEqual(width);
+        if (path !== './') continue;
+        const a = (await card(page, 1).boundingBox())!;
+        const b = (await card(page, 2).boundingBox())!;
+        expect(a.y === b.y, label).toBe(width >= 704);
+      }
+    }
+  });
+});
+
 test.describe('accessibility', () => {
-  for (const path of ['./', './projects/project-01/', './cv/']) {
+  for (const path of ['./', './projects/project-01/', './projects/project-08/', './cv/']) {
     test(`axe finds no violations on ${path}`, async ({ page }) => {
       await page.goto(path);
       const { violations } = await new AxeBuilder({ page }).analyze();

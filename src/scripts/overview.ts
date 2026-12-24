@@ -4,7 +4,6 @@ import { createPreviews } from './previews';
 const cards = [...document.querySelectorAll<HTMLElement>('[data-card]')];
 const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
 const status = document.querySelector<HTMLElement>('[data-filter-status]')!;
-const toolbar = document.querySelector<HTMLElement>('[data-toolbar]')!;
 const toggle = document.querySelector<HTMLButtonElement>('[data-preview-toggle]')!;
 
 const previews = createPreviews(cards, toggle);
@@ -45,7 +44,6 @@ for (const button of buttons) {
 
 // --- Initial state, and restoring position on return ---
 
-toolbar.hidden = false;
 applyFilter(new URLSearchParams(location.search).get('category'));
 
 const viaReturnLink = location.hash === RETURN_HASH;

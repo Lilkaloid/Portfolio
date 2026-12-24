@@ -1,0 +1,7 @@
+---
+import { dropEmptySections } from '../lib/sections';
+
+const html = dropEmptySections(await Astro.slots.render('default'));
+---
+
+{html && <div class="prose" set:html={html} />}
