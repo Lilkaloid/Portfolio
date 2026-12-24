@@ -39,7 +39,7 @@ const poster = p.video && (await getImage({ src: p.keyFrame, width: Math.min(128
         p.links.length > 0 && (
           <div>
             <dt>Links</dt>
-            <dd>{p.links.map((l) => <a href={l.href}>{l.label}</a>)}</dd>
+            <dd>{p.links.map((l) => <a class="cta" href={l.href}>{l.label}</a>)}</dd>
           </div>
         )
       }

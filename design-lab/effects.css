@@ -1,0 +1,14 @@
+/* Prototypes of effects the site does not have. The lab adds them to the preview only. */
+[data-lab-ripple] .toolbar button { position: relative; overflow: hidden; }
+.lab-ripple {
+  position: absolute; width: var(--size); aspect-ratio: 1; border-radius: 50%; background: currentColor;
+  translate: -50% -50%; pointer-events: none; animation: lab-ripple var(--lab-ripple) ease-out forwards;
+}
+@keyframes lab-ripple { from { scale: 0; opacity: 0.35; } to { scale: 1; opacity: 0; } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-lab-lift] .card { transition: translate 150ms ease-out; }
+  [data-lab-lift] .card:hover { translate: 0 calc(-1 * var(--lab-lift)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-ripple { display: none; }
+}

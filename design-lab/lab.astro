@@ -1,0 +1,90 @@
+---
+// The Design Lab: the real pages in a frame, with a panel that changes their CSS tokens.
+import './lab.css';
+import { site, url } from '../src/config/site';
+import { getProjects } from '../src/lib/projects';
+
+const projects = await getProjects();
+const full = projects.find(({ data }) => data.video && data.gallery.length > 0) ?? projects[0];
+const minimal = projects.findLast(({ data }) => !data.video && data.gallery.length === 0);
+const pages = [
+  { label: 'Overview', href: url('/') },
+  { label: 'Project, full', href: url(`/projects/${full.id}/`) },
+  ...(minimal ? [{ label: 'Project, minimal', href: url(`/projects/${minimal.id}/`) }] : []),
+  { label: 'CV', href: url('/cv/') },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portfolio design lab</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header class="bar">
+      <h1>Design lab</h1>
+      <nav aria-label="Pages in the preview">
+        {pages.map((p) => <a href={p.href} data-page>{p.label}</a>)}
+      </nav>
+      <div class="set" role="group" aria-label="Preview width">
+        <button type="button" data-width="desktop">Desktop</button>
+        <button type="button" data-width="mobile">Mobile</button>
+      </div>
+      <div class="set">
+        <button type="button" id="undo">Undo</button>
+        <button type="button" id="redo">Redo</button>
+      </div>
+      <button type="button" id="toggle-panel" aria-controls="panel">Hide controls</button>
+    </header>
+
+    <main class="stage" id="stage" aria-label="Preview">
+      <div class="screen" id="screen">
+        <iframe id="preview" name="preview" title={`Live preview of ${site.name}`} data-src={url('/')}></iframe>
+      </div>
+      <p class="note" id="scale"></p>
+    </main>
+
+    <aside class="panel" id="panel" aria-label="Design controls">
+      <section class="contrast" id="contrast" aria-live="polite"></section>
+
+      <details open>
+        <summary>Compare A and B</summary>
+        <div class="slots" id="slots"></div>
+        <p class="note">Undo also reverses a save.</p>
+      </details>
+
+      <div id="controls"></div>
+
+      <details>
+        <summary>Export and import</summary>
+        <label for="export">Current draft as JSON</label>
+        <textarea id="export" rows="6" readonly spellcheck="false"></textarea>
+        <div class="set">
+          <button type="button" id="copy">Copy</button>
+          <button type="button" id="download">Download</button>
+        </div>
+        <label for="import">Paste an exported draft</label>
+        <textarea id="import" rows="6" spellcheck="false" aria-describedby="import-errors"></textarea>
+        <div class="set">
+          <button type="button" id="apply">Import</button>
+          <label class="file">Choose file<input type="file" id="file" accept=".json,application/json" /></label>
+        </div>
+        <ul class="errors" id="import-errors" role="alert"></ul>
+      </details>
+
+      <footer>
+        <button type="button" id="reset">Reset everything</button>
+        <p class="status" id="status" role="status"></p>
+        <p class="note" id="storage-note">Drafts are saved in this browser only. Nothing here changes the site.</p>
+      </footer>
+    </aside>
+
+    <script>
+      import './lab';
+    </script>
+  </body>
+</html>

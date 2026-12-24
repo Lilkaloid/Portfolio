@@ -10,6 +10,9 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
+    "lab": "astro dev --config design-lab/astro.config.mjs",
+    "lab:build": "astro build --config design-lab/astro.config.mjs",
+    "lab:test": "playwright test --config design-lab/playwright.config.ts",
     "test": "playwright test",
     "placeholders": "bash scripts/make-placeholder-media.sh"
   },
