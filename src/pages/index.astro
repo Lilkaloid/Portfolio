@@ -1,0 +1,52 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import ProjectCard from '../components/ProjectCard.astro';
+import { categories, site } from '../config/site';
+
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+---
+
+<Base page="home">
+  <section class="intro" aria-label="Profile">
+    <p class="intro__role">{site.role}</p>
+    <p>{site.summary}</p>
+  </section>
+
+  <section id="works" class="section" aria-labelledby="works-heading">
+    <h2 id="works-heading">Works</h2>
+    <div class="toolbar" data-toolbar hidden>
+      <div class="filters" role="group" aria-label="Filter projects by category">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        {
+          categories.map((c) => (
+            <button type="button" data-filter={c.id} aria-pressed="false">
+              {c.label}
+            </button>
+          ))
+        }
+      </div>
+      <button type="button" data-preview-toggle>Pause previews</button>
+    </div>
+    <p class="meta" role="status" data-filter-status>{projects.length} projects</p>
+    <ul class="grid" data-grid>
+      {projects.map((project, i) => <ProjectCard project={project} eager={i < 2} />)}
+    </ul>
+  </section>
+
+  <section id="bio" class="section" aria-labelledby="bio-heading">
+    <h2 id="bio-heading">Bio</h2>
+    <p>Placeholder bio. Two or three sentences: who you are, what you focus on, and how you work.</p>
+    <h3>Background</h3>
+    <dl class="facts">
+      <div><dt>Experience</dt><dd>Role, Organisation, Years</dd></div>
+      <div><dt>Education</dt><dd>Degree, School, Years</dd></div>
+      <div><dt>Skills</dt><dd>Skill, Skill, Skill</dd></div>
+      <div><dt>Interests</dt><dd>Interest, Interest</dd></div>
+    </dl>
+  </section>
+</Base>
+
+<script>
+  import '../scripts/overview';
+</script>

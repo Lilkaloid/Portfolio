@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, url } from '../config/site';
+---
+
+<Base title="CV" page="cv">
+  <h1>CV</h1>
+  {site.cvPdf ? <p><a href={url(site.cvPdf)}>Download CV (PDF)</a></p> : <p>Placeholder: PDF download will be added here.</p>}
+  <section class="section" aria-labelledby="cv-experience">
+    <h2 id="cv-experience">Experience</h2>
+    <h3>Role, Organisation</h3>
+    <p class="meta">Start – End</p>
+    <p>Placeholder responsibility and result.</p>
+  </section>
+  <section class="section" aria-labelledby="cv-education">
+    <h2 id="cv-education">Education</h2>
+    <h3>Degree, School</h3>
+    <p class="meta">Start – End</p>
+  </section>
+  <section class="section" aria-labelledby="cv-skills">
+    <h2 id="cv-skills">Skills</h2>
+    <p>Skill, Skill, Skill</p>
+  </section>
+</Base>

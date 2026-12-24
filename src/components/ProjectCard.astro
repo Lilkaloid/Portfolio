@@ -1,0 +1,37 @@
+---
+import { Image } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+import { categoryLabel, url } from '../config/site';
+
+interface Props {
+  project: CollectionEntry<'projects'>;
+  eager?: boolean;
+}
+const { project, eager = false } = Astro.props;
+const { title, category, year, contribution, keyFrame, keyFrameAlt, video } = project.data;
+---
+
+<li class="card" data-card data-category={category} data-id={project.id}>
+  <article>
+    <div class="media" data-media>
+      <Image
+        src={keyFrame}
+        alt={keyFrameAlt}
+        widths={[400, 640, 960, 1280]}
+        sizes="(min-width: 44rem) min(50vw, 35rem), 100vw"
+        loading={eager ? 'eager' : 'lazy'}
+      />
+      {
+        video && (
+          <video muted loop playsinline preload="none" tabindex="-1" aria-hidden="true" data-preview>
+            <source src={url(video.webm)} type="video/webm" />
+            <source src={url(video.mp4)} type="video/mp4" />
+          </video>
+        )
+      }
+    </div>
+    <h3><a href={url(`/projects/${project.id}/`)}>{title}</a></h3>
+    <p class="meta">{categoryLabel(category)} · {year}</p>
+    <p>{contribution}</p>
+  </article>
+</li>

@@ -1,0 +1,82 @@
+---
+import '../styles/global.css';
+import { site, url } from '../config/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** Current page, used for nav state. */
+  page?: 'home' | 'cv' | 'project';
+}
+const { title, description = site.summary, page } = Astro.props;
+const isHome = page === 'home';
+
+// The name is the overview's main heading; other pages have their own.
+const Name = isHome ? 'h1' : 'p';
+
+// On the overview these are plain hash links, so the ?category= filter survives.
+const section = (hash: string) => (isHome ? hash : url('/') + hash);
+const nav = [
+  { label: 'Home', href: section('#top'), overview: true },
+  { label: 'Works', href: section('#works'), overview: true },
+  { label: 'Bio', href: section('#bio'), overview: true },
+  { label: 'CV', href: url('/cv/'), overview: false },
+  { label: 'Contact', href: '#contact', overview: false },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ? `${title} – ${site.name}` : `${site.name} – ${site.role}`}</title>
+    <meta name="description" content={description} />
+    {site.noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="data:," />
+  </head>
+  <body id="top">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap site-header__row">
+        <Name class="site-header__name">{site.name}</Name>
+        <nav aria-label="Main">
+          <ul class="nav">
+            {
+              nav.map((item) => (
+                <li>
+                  <a
+                    href={item.href}
+                    data-overview-link={!isHome && item.overview ? '' : undefined}
+                    aria-current={page === 'cv' && item.label === 'CV' ? 'page' : undefined}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="wrap" tabindex="-1">
+      <slot />
+    </main>
+    <footer id="contact" class="wrap section" aria-labelledby="contact-heading">
+      <h2 id="contact-heading">Contact</h2>
+      <dl class="facts">
+        {
+          site.contact.map((c) => (
+            <div>
+              <dt>{c.label}</dt>
+              <dd><a href={c.href}>{c.text}</a></dd>
+            </div>
+          ))
+        }
+      </dl>
+    </footer>
+    <script>
+      import '../scripts/return-links';
+    </script>
+  </body>
+</html>
