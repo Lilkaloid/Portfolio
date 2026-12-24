@@ -32,5 +32,6 @@ Set `BASE_PATH=/Portfolio` when building for a sub-path, such as a GitHub Pages 
 
 - **Filters** are stored in the URL (`?category=…`), so they can be shared.
 - **Returning** from a project restores the filter and scroll position, through browser Back or "Back to works".
-- **Previews:** the project closest to the viewport centre plays, if at least half its media is on screen. Side-by-side cards are equally close, so the left one plays while the row is below the centre and the right one once it has moved above.
-- **Pause previews** turns autoplay off and is remembered. It starts off for visitors who prefer reduced motion.
+- **Previews with a mouse:** a project's clip plays only while its card is hovered, or focused by keyboard.
+- **Previews on touch screens:** the project closest to the viewport centre plays, if at least half its media is on screen. Side-by-side cards on tablets are equally close, so the left one plays while the row is below the centre and the right one once it has moved above.
+- **Pause previews** appears on touch screens and is remembered. For visitors who prefer reduced motion, it appears on every device and previews start off.

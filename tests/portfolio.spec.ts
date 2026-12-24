@@ -148,7 +148,87 @@ test.describe('returning to the overview', () => {
   });
 });
 
-test.describe('video previews', () => {
+/** Records the highest number of videos ever playing at once. */
+const trackMax = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { max: number };
+    w.max = 0;
+    setInterval(() => {
+      w.max = Math.max(w.max, [...document.querySelectorAll('video')].filter((v) => !v.paused).length);
+    }, 5);
+  });
+const maxPlaying = (page: Page) => page.evaluate(() => (window as unknown as { max: number }).max);
+
+/** Long enough for a preview to have started if it was going to. */
+const settle = (page: Page) => page.waitForTimeout(400);
+
+test.describe('video previews with a mouse', () => {
+  test.beforeEach(() => test.skip(isMobile(), 'touch devices have no hover'));
+
+  test('nothing plays on load or while scrolling', async ({ page }) => {
+    await page.goto('./');
+    await settle(page);
+    expect(await playing(page)).toEqual([]);
+    for (const n of [3, 5]) {
+      await centre(page, n);
+      await settle(page);
+      expect(await playing(page)).toEqual([]);
+    }
+  });
+
+  test('only the hovered card plays, muted, and stops when the mouse leaves', async ({ page }) => {
+    await page.goto('./');
+    await trackMax(page);
+    for (const n of [1, 2, 3]) {
+      await card(page, n).hover();
+      await expect.poll(() => playing(page)).toEqual([`project-0${n}`]);
+      const video = card(page, n).locator('video');
+      await expect(video).toBeVisible();
+      expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+      await expect(page.locator('video:visible')).toHaveCount(1);
+    }
+    await page.mouse.move(2, 2);
+    await expect.poll(() => playing(page)).toEqual([]);
+    await expect(page.locator('video:visible')).toHaveCount(0);
+    expect(await maxPlaying(page)).toBe(1);
+  });
+
+  test('hovering a project without a clip plays nothing', async ({ page }) => {
+    await page.goto('./');
+    await card(page, 8).hover();
+    await settle(page);
+    expect(await playing(page)).toEqual([]);
+  });
+
+  test('keyboard focus works like hover', async ({ page }) => {
+    await page.goto('./');
+    await filter(page, 'Category C').focus();
+    await page.keyboard.press('Tab');
+    await expect(card(page, 1).getByRole('link')).toBeFocused();
+    await expect.poll(() => playing(page)).toEqual(['project-01']);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => playing(page)).toEqual(['project-02']);
+  });
+
+  test('the pause button appears only with reduced motion, where previews start off', async ({ page }) => {
+    const toggle = page.locator('[data-preview-toggle]');
+    await page.goto('./');
+    await expect(toggle).toBeHidden();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await expect(toggle).toHaveText('Play previews');
+    await card(page, 1).hover();
+    await settle(page);
+    expect(await playing(page)).toEqual([]);
+    await toggle.click();
+    await card(page, 1).hover();
+    await expect.poll(() => playing(page)).toEqual(['project-01']);
+  });
+});
+
+test.describe('video previews on touch screens', () => {
+  test.beforeEach(() => test.skip(!isMobile(), 'mouse devices use hover'));
+
   test('the card nearest the centre plays, muted, and is the only one', async ({ page }) => {
     await page.goto('./');
     for (const n of [3, 5, 1]) {
@@ -161,8 +241,8 @@ test.describe('video previews', () => {
     }
   });
 
-  test('side-by-side cards take turns as the row crosses the centre', async ({ page }) => {
-    test.skip(isMobile(), 'single column');
+  test('side-by-side cards on a tablet take turns as the row crosses the centre', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
     await page.goto('./');
     await centre(page, 3, 40);
     await expect.poll(() => playing(page)).toEqual(['project-03']);
@@ -172,18 +252,12 @@ test.describe('video previews', () => {
 
   test('never more than one plays during continuous scrolling', async ({ page }) => {
     await page.goto('./');
-    await page.evaluate(() => {
-      const w = window as unknown as { max: number };
-      w.max = 0;
-      setInterval(() => {
-        w.max = Math.max(w.max, [...document.querySelectorAll('video')].filter((v) => !v.paused).length);
-      }, 5);
-    });
+    await trackMax(page);
     for (let i = 0; i < 25; i++) {
       await page.evaluate(() => window.scrollBy({ top: 90, behavior: 'instant' }));
       await page.waitForTimeout(i % 3 ? 40 : 200);
     }
-    expect(await page.evaluate(() => (window as unknown as { max: number }).max)).toBe(1);
+    expect(await maxPlaying(page)).toBe(1);
   });
 
   test('nothing plays at the bio, or for a project without a clip', async ({ page }) => {
@@ -193,7 +267,7 @@ test.describe('video previews', () => {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect.poll(() => playing(page)).toEqual([]);
     await centre(page, 8, -5);
-    await page.waitForTimeout(400);
+    await settle(page);
     expect(await playing(page)).toEqual([]);
   });
 
@@ -214,7 +288,7 @@ test.describe('video previews', () => {
     await expect.poll(() => playing(page)).toEqual([]);
     await page.reload();
     await expect(page.getByRole('button', { name: 'Play previews' })).toBeVisible();
-    await page.waitForTimeout(400);
+    await settle(page);
     expect(await playing(page)).toEqual([]);
   });
 
@@ -222,7 +296,7 @@ test.describe('video previews', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await centre(page, 1, 5);
-    await page.waitForTimeout(400);
+    await settle(page);
     expect(await playing(page)).toEqual([]);
     await page.getByRole('button', { name: 'Play previews' }).click();
     await expect.poll(() => playing(page)).toHaveLength(1);

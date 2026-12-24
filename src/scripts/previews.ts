@@ -1,16 +1,36 @@
-// Plays the preview of the project closest to the viewport centre; every other
-// card shows its key frame. At most one video plays at any time.
+// Card previews. At most one video plays at any time; every other card shows
+// its key frame.
+//
+// - With a mouse: the hovered card plays, or the one focused by keyboard.
+// - On touch screens, which have no hover: the card closest to the viewport
+//   centre plays.
 
-const SETTLE_MS = 120; // wait for scrolling to settle before switching
-const MIN_VISIBLE = 0.5; // share of the media that must be on screen
+const SETTLE_MS = 120; // ignore quick mouse passes, and wait for scrolling to settle
+const MIN_VISIBLE = 0.5; // touch only: share of the media that must be on screen
 const STORAGE_KEY = 'previews';
+
+const canHover = window.matchMedia('(hover: hover) and (pointer: fine)');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) {
   let active: HTMLElement | null = null;
-  let enabled = initialPreference();
+  let hovered: HTMLElement | null = null;
+  let focused: HTMLElement | null = null;
+  let choice = storedChoice();
   let timer = 0;
 
   const videoOf = (card: HTMLElement) => card.querySelector<HTMLVideoElement>('[data-preview]');
+
+  // Hovering is already a choice, so the on/off button only appears where videos
+  // would start by themselves, or for visitors who asked for less motion.
+  const hasToggle = () => !canHover.matches || reducedMotion.matches;
+  const enabled = () => !hasToggle() || (choice ?? !reducedMotion.matches);
+
+  function pick(): HTMLElement | null {
+    if (!enabled() || document.hidden) return null;
+    if (!canHover.matches) return findClosest();
+    return [hovered, focused].find((card) => card && !card.hidden) ?? null;
+  }
 
   function findClosest(): HTMLElement | null {
     const centre = window.innerHeight / 2;
@@ -27,8 +47,8 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
 
     const nearest = Math.min(...candidates.map((c) => Math.abs(c.offset)));
     const row = candidates.filter((c) => Math.abs(Math.abs(c.offset) - nearest) < 1);
-    // Cards side by side are equally close. The first plays while the row is
-    // below the centre and the last once it has scrolled above it, so both get a turn.
+    // Cards side by side (tablets) are equally close. The first plays while the row
+    // is below the centre and the last once it has scrolled above it.
     return row[0].offset >= 0 ? row[0].card : row[row.length - 1].card;
   }
 
@@ -41,14 +61,15 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
   }
 
   function apply() {
-    const next = enabled && !document.hidden ? findClosest() : null;
+    window.clearTimeout(timer);
+    const next = pick();
     if (next === active) return;
     if (active) stop(active);
     active = next;
     const video = next && videoOf(next);
     if (!video) return;
     video.muted = true;
-    // If the browser refuses autoplay, the key frame simply stays visible.
+    // If the browser refuses to play, the key frame simply stays visible.
     video.play().catch(() => {});
   }
 
@@ -58,7 +79,8 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
   }
 
   function renderToggle() {
-    toggle.textContent = enabled ? 'Pause previews' : 'Play previews';
+    toggle.hidden = !hasToggle();
+    toggle.textContent = enabled() ? 'Pause previews' : 'Play previews';
   }
 
   for (const card of cards) {
@@ -67,12 +89,31 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
       if (card === active) card.dataset.playing = '';
       else stop(card);
     });
+
+    card.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'touch') return;
+      hovered = card;
+      update();
+    });
+    card.addEventListener('pointerleave', () => {
+      if (hovered === card) hovered = null;
+      apply();
+    });
+    card.addEventListener('focusin', (event) => {
+      if (!(event.target as HTMLElement).matches(':focus-visible')) return;
+      focused = card;
+      update();
+    });
+    card.addEventListener('focusout', () => {
+      focused = null;
+      apply();
+    });
   }
 
   toggle.addEventListener('click', () => {
-    enabled = !enabled;
+    choice = !enabled();
     try {
-      localStorage.setItem(STORAGE_KEY, enabled ? 'on' : 'off');
+      localStorage.setItem(STORAGE_KEY, choice ? 'on' : 'off');
     } catch {
       // Storage blocked: the choice lasts for this page only.
     }
@@ -83,19 +124,27 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
   window.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
   window.addEventListener('pageshow', update);
+  window.addEventListener('pagehide', () => {
+    hovered = null; // the mouse may be elsewhere when the visitor comes back
+  });
   document.addEventListener('visibilitychange', apply);
+  for (const query of [canHover, reducedMotion]) {
+    query.addEventListener('change', () => {
+      renderToggle();
+      apply();
+    });
+  }
   renderToggle();
 
   return { update };
 }
 
-/** An explicit choice wins; otherwise previews are off for reduced-motion visitors. */
-function initialPreference(): boolean {
+/** The visitor's saved on/off choice, or null if they never made one. */
+function storedChoice(): boolean | null {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return stored === 'on';
+    return stored ? stored === 'on' : null;
   } catch {
-    // Fall through to the system setting.
+    return null;
   }
-  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
