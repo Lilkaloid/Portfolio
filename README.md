@@ -44,7 +44,7 @@ Each project is one Markdown file in `src/content/projects/`. To add one, copy `
 - **Key frames and gallery images:** `src/assets/`. Use the original files, ideally 2240 px wide or more; smaller versions are made automatically.
 - **Preview clips:** `public/media/`, as WebM, MP4 or both. Keep them short, silent and small, because they are not compressed for you.
 - **After replacing placeholders:** some tests check the placeholder projects by name and need updating too.
-- **Before launch:** set `noindex` to `false` in `src/config/site.ts`.
+- **Before launch:** work through [docs/pre-launch-review.md](docs/pre-launch-review.md), which covers open security warnings, remaining tests and launch settings.
 
 ## Behaviour
 
