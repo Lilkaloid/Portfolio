@@ -1,7 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const isMobile = () => test.info().project.name === 'mobile';
+/** A finger tap on the phone profile, a mouse click on desktop. */
+const press = (target: Locator) => (isMobile() ? target.tap() : target.click());
 const visibleCards = (page: Page) => page.locator('[data-card]:visible');
 const filter = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const card = (page: Page, n: number) => page.locator(`[data-id="project-0${n}"]`);
@@ -29,12 +31,12 @@ test.describe('navigation and layout', () => {
     const nav = page.getByRole('navigation', { name: 'Main' });
     await expect(nav.getByRole('link')).toHaveText(['Home', 'Works', 'Bio', 'CV', 'Contact']);
     for (const [link, id] of [['Works', 'works'], ['Bio', 'bio'], ['Contact', 'contact']]) {
-      await nav.getByRole('link', { name: link }).click();
+      await press(nav.getByRole('link', { name: link }));
       await expect(page.locator(`#${id}`)).toBeInViewport();
     }
-    await nav.getByRole('link', { name: 'Home' }).click();
+    await press(nav.getByRole('link', { name: 'Home' }));
     await expect.poll(() => scrollY(page)).toBe(0);
-    await nav.getByRole('link', { name: 'CV' }).click();
+    await press(nav.getByRole('link', { name: 'CV' }));
     await expect(page.getByRole('heading', { level: 1, name: 'CV' })).toBeVisible();
   });
 
@@ -71,7 +73,7 @@ test.describe('filters', () => {
     await expect(visibleCards(page)).toHaveCount(8);
     const firstSlot = (await card(page, 1).boundingBox())!;
 
-    await filter(page, 'Category B').click();
+    await press(filter(page, 'Category B'));
     await expect(visibleCards(page)).toHaveCount(3);
     await expect(filter(page, 'Category B')).toHaveAttribute('aria-pressed', 'true');
     await expect(filter(page, 'All')).toHaveAttribute('aria-pressed', 'false');
@@ -82,7 +84,7 @@ test.describe('filters', () => {
     expect(moved.x).toBe(firstSlot.x);
     expect(moved.y).toBe(firstSlot.y);
 
-    await filter(page, 'All').click();
+    await press(filter(page, 'All'));
     await expect(visibleCards(page)).toHaveCount(8);
     await expect(page).not.toHaveURL(/category/);
   });
@@ -99,11 +101,11 @@ test.describe('filters', () => {
 test.describe('returning to the overview', () => {
   async function openFiltered(page: Page) {
     await page.goto('./');
-    await filter(page, 'Category A').click();
+    await press(filter(page, 'Category A'));
     await centre(page, 6);
     const y = await scrollY(page);
     expect(y).toBeGreaterThan(100);
-    await card(page, 6).getByRole('link').click();
+    await press(card(page, 6).getByRole('link'));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Project Title 06');
     return y;
   }
@@ -121,28 +123,28 @@ test.describe('returning to the overview', () => {
 
   test('"Back to works" link', async ({ page }) => {
     const y = await openFiltered(page);
-    await page.getByRole('link', { name: 'Back to works' }).click();
+    await press(page.getByRole('link', { name: 'Back to works' }));
     await expectRestored(page, y);
     await expect(page).toHaveURL(/\?category=category-a$/);
   });
 
   test('"Back to works" after moving on to another project', async ({ page }) => {
     const y = await openFiltered(page);
-    await page.getByRole('link', { name: /^Next:/ }).click();
+    await press(page.getByRole('link', { name: /^Next:/ }));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Project Title 07');
-    await page.getByRole('link', { name: 'Back to works' }).click();
+    await press(page.getByRole('link', { name: 'Back to works' }));
     await expectRestored(page, y);
   });
 
   test('header Works link keeps the filter', async ({ page }) => {
     await openFiltered(page);
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Works' }).click();
+    await press(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Works' }));
     await expect(filter(page, 'Category A')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('project opened directly still links to the overview', async ({ page }) => {
     await page.goto('./projects/project-03/');
-    await page.getByRole('link', { name: 'Back to works' }).click();
+    await press(page.getByRole('link', { name: 'Back to works' }));
     await expect(visibleCards(page)).toHaveCount(8);
     await expect(page).toHaveURL(/#works$/);
   });
@@ -220,7 +222,7 @@ test.describe('video previews with a mouse', () => {
     await card(page, 1).hover();
     await settle(page);
     expect(await playing(page)).toEqual([]);
-    await toggle.click();
+    await press(toggle);
     await card(page, 1).hover();
     await expect.poll(() => playing(page)).toEqual(['project-01']);
   });
@@ -275,16 +277,27 @@ test.describe('video previews on touch screens', () => {
     await page.goto('./');
     await centre(page, 1, 5);
     await expect.poll(() => playing(page)).toEqual(['project-01']);
-    await filter(page, 'Category B').click();
+    await press(filter(page, 'Category B'));
     await centre(page, 2, 5);
     await expect.poll(() => playing(page)).toEqual(['project-02']);
+  });
+
+  test('using a mouse on a touch device switches to hover', async ({ page }) => {
+    await page.goto('./');
+    await centre(page, 1, 5);
+    await expect.poll(() => playing(page)).toEqual(['project-01']);
+    await card(page, 2).hover();
+    await expect.poll(() => playing(page)).toEqual(['project-02']);
+    await expect(page.locator('[data-preview-toggle]')).toBeHidden();
+    await page.mouse.move(2, 2);
+    await expect.poll(() => playing(page)).toEqual([]);
   });
 
   test('previews can be paused, and the choice is remembered', async ({ page }) => {
     await page.goto('./');
     await centre(page, 1, 5);
     await expect.poll(() => playing(page)).toHaveLength(1);
-    await page.getByRole('button', { name: 'Pause previews' }).click();
+    await press(page.getByRole('button', { name: 'Pause previews' }));
     await expect.poll(() => playing(page)).toEqual([]);
     await page.reload();
     await expect(page.getByRole('button', { name: 'Play previews' })).toBeVisible();
@@ -298,7 +311,7 @@ test.describe('video previews on touch screens', () => {
     await centre(page, 1, 5);
     await settle(page);
     expect(await playing(page)).toEqual([]);
-    await page.getByRole('button', { name: 'Play previews' }).click();
+    await press(page.getByRole('button', { name: 'Play previews' }));
     await expect.poll(() => playing(page)).toHaveLength(1);
   });
 });

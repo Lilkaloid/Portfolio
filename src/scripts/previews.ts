@@ -13,6 +13,7 @@ const canHover = window.matchMedia('(hover: hover) and (pointer: fine)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) {
+  let usesMouse = canHover.matches;
   let active: HTMLElement | null = null;
   let hovered: HTMLElement | null = null;
   let focused: HTMLElement | null = null;
@@ -23,12 +24,12 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
 
   // Hovering is already a choice, so the on/off button only appears where videos
   // would start by themselves, or for visitors who asked for less motion.
-  const hasToggle = () => !canHover.matches || reducedMotion.matches;
+  const hasToggle = () => !usesMouse || reducedMotion.matches;
   const enabled = () => !hasToggle() || (choice ?? !reducedMotion.matches);
 
   function pick(): HTMLElement | null {
     if (!enabled() || document.hidden) return null;
-    if (!canHover.matches) return findClosest();
+    if (!usesMouse) return findClosest();
     return [hovered, focused].find((card) => card && !card.hidden) ?? null;
   }
 
@@ -128,12 +129,23 @@ export function createPreviews(cards: HTMLElement[], toggle: HTMLButtonElement) 
     hovered = null; // the mouse may be elsewhere when the visitor comes back
   });
   document.addEventListener('visibilitychange', apply);
-  for (const query of [canHover, reducedMotion]) {
-    query.addEventListener('change', () => {
-      renderToggle();
-      apply();
-    });
+
+  function setMouse(value: boolean) {
+    usesMouse = value;
+    renderToggle();
+    apply();
   }
+  canHover.addEventListener('change', () => setMouse(canHover.matches));
+  // Some devices with both a touch screen and a mouse report no hover support,
+  // so the first real mouse movement also switches to hover.
+  window.addEventListener(
+    'pointerover',
+    (event) => {
+      if (!usesMouse && event.pointerType === 'mouse') setMouse(true);
+    },
+    { capture: true, passive: true },
+  );
+  reducedMotion.addEventListener('change', () => setMouse(usesMouse));
   renderToggle();
 
   return { update };
